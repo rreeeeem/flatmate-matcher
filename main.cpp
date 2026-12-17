@@ -21,6 +21,7 @@ bool dealbreaker(const User& a, const User& b) {
     if (max(a.minB, b.minB) > min(a.maxB, b.maxB)) return true;
     if ((b.smoker && !a.okSmoker) || (a.smoker && !b.okSmoker)) return true;
     if ((b.pets && !a.okPets) || (a.pets && !b.okPets)) return true;
+    if (abs(a.clean - b.clean) > 3) return true;
     return false;
 }
 
@@ -30,15 +31,15 @@ Match scoreMatch(const User& a, const User& b) {
     int overlap = min(a.maxB, b.maxB) - max(a.minB, b.minB);
     int narrow = min(a.maxB - a.minB, b.maxB - b.minB);
     double bp = narrow > 0 ? min(1.0, (double)overlap / narrow) : 1.0;
-    s += 30 * bp;
+    s += 25 * bp;
     m.reasons.push_back("Budget overlap: " + to_string((int)(bp * 100)) + "%");
 
     int d = abs(a.sleep - b.sleep); d = min(d, 24 - d);
-    s += 25 * max(0.0, 1.0 - d / 6.0);
+    s += 35 * max(0.0, 1.0 - d / 4.0);
     m.reasons.push_back("Sleep times " + to_string(d) + " hr apart");
 
     int cd = abs(a.clean - b.clean);
-    s += 25 * (1.0 - cd / 4.0);
+    s += 20 * (1.0 - cd / 4.0);
     m.reasons.push_back("Cleanliness differs by " + to_string(cd));
 
     if (a.smoker == b.smoker) { s += 10; m.reasons.push_back("Same smoking habit"); }
