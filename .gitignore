@@ -1,0 +1,10 @@
+# Compiled programs
+app
+server
+*.o
+*.out
+*.exe
+
+# Editor and system files
+.vscode/
+.DS_Store
