@@ -56,7 +56,7 @@ int main() {
         j += "]}";
         res.set_content(j, "application/json");
     });
-
+    svr.set_mount_point("/", "./frontend");
     cout << "Server running on port 8080\n";
     svr.listen("0.0.0.0", 8080);
 }
