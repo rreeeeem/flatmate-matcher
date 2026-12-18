@@ -1,5 +1,12 @@
-#include "matcher.h"
+#include "accounts.h"
 #include "third_party/httplib.h"
+
+static map<string, set<string>> likes;
+static mutex dataMutex;
+static vector<User> seeds;
+static vector<Account> accounts;
+static const string ACCOUNTS_FILE = "data/accounts.txt";
+static const string COOKIE = "flatder_session";
 
 string jsonEscape(const string& s) {
     string out;
@@ -10,12 +17,32 @@ string jsonEscape(const string& s) {
     return out;
 }
 
-// Swipes recorded so far: likes[a] = set of people a swiped right on
-static map<string, set<string>> likes;
-static mutex likesMutex;
+void sendJson(httplib::Response& res, int status, const string& body) {
+    res.status = status;
+    res.set_content(body, "application/json");
+}
 
-// Simulated: does `target` swipe right on `me`? Compatible people usually do.
-// The small name-based variation is deterministic, so results are repeatable.
+void sendError(httplib::Response& res, int status, const string& msg) {
+    sendJson(res, status, "{\"error\":\"" + jsonEscape(msg) + "\"}");
+}
+
+vector<User> allProfiles() {
+    vector<User> all = seeds;
+    for (auto& a : accounts) all.push_back(a.profile);
+    return all;
+}
+
+const User* findUser(const vector<User>& v, const string& name) {
+    for (auto& u : v) if (u.name == name) return &u;
+    return nullptr;
+}
+
+bool isSeed(const string& name) {
+    for (auto& s : seeds) if (s.name == name) return true;
+    return false;
+}
+
+// Seed users are fake, so their swipes are simulated from the score
 bool likesBack(const User& target, const User& me) {
     int sc = scoreMatch(target, me).score;
     int variation = 0;
@@ -24,41 +51,125 @@ bool likesBack(const User& target, const User& me) {
     return sc + variation >= 60;
 }
 
-const User* findUser(const vector<User>& users, const string& name) {
-    for (auto& u : users) if (u.name == name) return &u;
-    return nullptr;
+string cookieToken(const httplib::Request& req) {
+    string c = req.get_header_value("Cookie");
+    size_t p = c.find(COOKIE + "=");
+    if (p == string::npos) return "";
+    p += COOKIE.size() + 1;
+    size_t e = c.find(';', p);
+    return c.substr(p, e == string::npos ? e : e - p);
+}
+
+string currentUser(const httplib::Request& req) {
+    auto it = sessions.find(cookieToken(req));
+    return it == sessions.end() ? "" : it->second;
+}
+
+void startSession(httplib::Response& res, const string& username) {
+    string tok = randomHex(24);
+    sessions[tok] = username;
+    res.set_header("Set-Cookie", COOKIE + "=" + tok +
+                   "; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800");
+}
+
+bool getInt(const httplib::Request& req, const string& key, int lo, int hi, int& out) {
+    try {
+        string s = req.get_param_value(key);
+        size_t pos;
+        int v = stoi(s, &pos);
+        if (pos != s.size() || v < lo || v > hi) return false;
+        out = v;
+        return true;
+    } catch (...) { return false; }
+}
+
+string profileJson(const string& username, const User& p) {
+    return "{\"username\":\"" + jsonEscape(username) + "\",\"area\":\"" + jsonEscape(p.area) +
+           "\",\"minB\":" + to_string(p.minB) + ",\"maxB\":" + to_string(p.maxB) +
+           ",\"sleep\":" + to_string(p.sleep) + ",\"clean\":" + to_string(p.clean) +
+           ",\"smoker\":" + to_string((int)p.smoker) + ",\"okSmoker\":" + to_string((int)p.okSmoker) +
+           ",\"pets\":" + to_string((int)p.pets) + ",\"okPets\":" + to_string((int)p.okPets) + "}";
 }
 
 int main() {
-    vector<User> users = loadUsers("data/users.txt");
+    seeds = loadUsers("data/users.txt");
+    accounts = loadAccounts(ACCOUNTS_FILE);
     httplib::Server svr;
+    svr.set_payload_max_length(10000);
 
-    // GET /users -> list of all user names
-    svr.Get("/users", [&](const httplib::Request&, httplib::Response& res) {
-        string j = "[";
-        for (size_t i = 0; i < users.size(); i++) {
-            if (i) j += ",";
-            j += "\"" + jsonEscape(users[i].name) + "\"";
-        }
-        j += "]";
-        res.set_content(j, "application/json");
+    svr.Post("/signup", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        Account a;
+        a.username = req.get_param_value("username");
+        string password = req.get_param_value("password");
+        User& p = a.profile;
+        p.name = a.username;
+        p.area = req.get_param_value("area");
+        int sm, oks, pe, okp;
+
+        if (!validText(a.username, 3, 20))
+            return sendError(res, 400, "Username must be 3-20 letters, digits or underscores");
+        if (password.size() < 6 || password.size() > 64)
+            return sendError(res, 400, "Password must be 6-64 characters");
+        if (!validText(p.area, 2, 30))
+            return sendError(res, 400, "Area must be letters, digits or underscores (no spaces)");
+        if (!getInt(req, "minB", 0, 1000000, p.minB) || !getInt(req, "maxB", 0, 1000000, p.maxB) ||
+            !getInt(req, "sleep", 0, 23, p.sleep) || !getInt(req, "clean", 1, 5, p.clean) ||
+            !getInt(req, "smoker", 0, 1, sm) || !getInt(req, "okSmoker", 0, 1, oks) ||
+            !getInt(req, "pets", 0, 1, pe) || !getInt(req, "okPets", 0, 1, okp))
+            return sendError(res, 400, "Please fill in every field with valid values");
+        if (p.minB > p.maxB)
+            return sendError(res, 400, "Minimum budget cannot be above maximum budget");
+        if (findUser(allProfiles(), a.username))
+            return sendError(res, 409, "Username already taken");
+
+        p.smoker = sm; p.okSmoker = oks; p.pets = pe; p.okPets = okp;
+        a.salt = randomHex(16);
+        a.hash = hashPassword(a.salt, password);
+        accounts.push_back(a);
+        appendAccount(ACCOUNTS_FILE, a);
+        startSession(res, a.username);
+        sendJson(res, 200, "{\"ok\":true}");
     });
 
-    // GET /matches?name=Aarav -> ranked matches with reasons
-    svr.Get("/matches", [&](const httplib::Request& req, httplib::Response& res) {
-        if (!req.has_param("name")) {
-            res.status = 400;
-            res.set_content("{\"error\":\"missing name\"}", "application/json");
-            return;
+    svr.Post("/login", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string username = req.get_param_value("username");
+        string password = req.get_param_value("password");
+        for (auto& a : accounts) {
+            if (a.username == username && a.hash == hashPassword(a.salt, password)) {
+                startSession(res, username);
+                return sendJson(res, 200, "{\"ok\":true}");
+            }
         }
-        const User* me = findUser(users, req.get_param_value("name"));
-        if (!me) {
-            res.status = 404;
-            res.set_content("{\"error\":\"user not found\"}", "application/json");
-            return;
-        }
+        sendError(res, 401, "Wrong username or password");
+    });
 
-        vector<Match> ms = findMatches(users, *me);
+    svr.Post("/logout", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        sessions.erase(cookieToken(req));
+        res.set_header("Set-Cookie", COOKIE + "=; Path=/; HttpOnly; Max-Age=0");
+        sendJson(res, 200, "{\"ok\":true}");
+    });
+
+    svr.Get("/me", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string user = currentUser(req);
+        if (user.empty()) return sendError(res, 401, "Not logged in");
+        for (auto& a : accounts)
+            if (a.username == user) return sendJson(res, 200, profileJson(a.username, a.profile));
+        sendError(res, 401, "Not logged in");
+    });
+
+    svr.Get("/matches", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string user = currentUser(req);
+        if (user.empty()) return sendError(res, 401, "Not logged in");
+        vector<User> all = allProfiles();
+        const User* me = findUser(all, user);
+        if (!me) return sendError(res, 401, "Not logged in");
+
+        vector<Match> ms = findMatches(all, *me);
         string j = "{\"user\":\"" + jsonEscape(me->name) + "\",\"matches\":[";
         for (size_t i = 0; i < ms.size(); i++) {
             if (i) j += ",";
@@ -71,32 +182,26 @@ int main() {
             j += "]}";
         }
         j += "]}";
-        res.set_content(j, "application/json");
+        sendJson(res, 200, j);
     });
 
-    // GET /swipe?user=Aarav&target=Riya&dir=right -> {"match":true/false}
-    svr.Get("/swipe", [&](const httplib::Request& req, httplib::Response& res) {
-        if (!req.has_param("user") || !req.has_param("target") || !req.has_param("dir")) {
-            res.status = 400;
-            res.set_content("{\"error\":\"missing parameter\"}", "application/json");
-            return;
-        }
-        const User* me = findUser(users, req.get_param_value("user"));
-        const User* target = findUser(users, req.get_param_value("target"));
-        if (!me || !target) {
-            res.status = 404;
-            res.set_content("{\"error\":\"user not found\"}", "application/json");
-            return;
-        }
+    svr.Post("/swipe", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string user = currentUser(req);
+        if (user.empty()) return sendError(res, 401, "Not logged in");
+        vector<User> all = allProfiles();
+        const User* me = findUser(all, user);
+        const User* target = findUser(all, req.get_param_value("target"));
+        if (!me || !target || target->name == me->name)
+            return sendError(res, 404, "User not found");
 
         bool matched = false;
-        if (req.get_param_value("dir") == "right") {
-            lock_guard<mutex> lock(likesMutex);
+        if (req.get_param_value("dir") == "right" && !dealbreaker(*me, *target)) {
             likes[me->name].insert(target->name);
-            matched = likes[target->name].count(me->name) || likesBack(*target, *me);
+            matched = likes[target->name].count(me->name) ||
+                      (isSeed(target->name) && likesBack(*target, *me));
         }
-        res.set_content(string("{\"match\":") + (matched ? "true" : "false") + "}",
-                        "application/json");
+        sendJson(res, 200, string("{\"match\":") + (matched ? "true" : "false") + "}");
     });
 
     svr.set_mount_point("/", "./frontend");
