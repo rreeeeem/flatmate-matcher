@@ -4,92 +4,31 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flatder</title>
-<style>
-  body { font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3;
-         max-width: 640px; margin: 0 auto; padding: 24px; }
-  h1 { margin-bottom: 4px; }
-  p.sub { color: #8b949e; margin-top: 0; }
-  select, button { font-size: 16px; padding: 10px 14px; border-radius: 8px;
-                   border: 1px solid #30363d; background: #161b22; color: #e6edf3; }
-  button { background: #ff4b5c; border: none; font-weight: 600; cursor: pointer; }
-  .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px;
-          padding: 16px; margin-top: 16px; }
-  .top { display: flex; justify-content: space-between; align-items: center; }
-  .name { font-size: 20px; font-weight: 600; }
-  .score { font-size: 24px; font-weight: 700; color: #ff4b5c; }
-  .bar { height: 8px; background: #30363d; border-radius: 4px; margin: 10px 0; }
-  .fill { height: 8px; background: #ff4b5c; border-radius: 4px; }
-  ul { margin: 0; padding-left: 20px; color: #8b949e; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
   <h1>Flatder</h1>
-  <p class="sub">Find flatmates in Pune, with scores that explain themselves.</p>
+  <p class="sub">Swipe right on flatmates you'd live with. It's a match if they swipe right too.</p>
 
-  <select id="userSelect"></select>
-  <button id="findBtn">Find matches</button>
+  <div class="picker">
+    <select id="userSelect"></select>
+    <button class="primary" id="startBtn">Start swiping</button>
+  </div>
 
-  <div id="results"></div>
+  <div id="stack"></div>
 
-<script>
-const select = document.getElementById("userSelect");
-const results = document.getElementById("results");
+  <div class="actions" id="actions" style="display:none">
+    <button class="round nope-btn" id="nopeBtn" title="Swipe left">&#10005;</button>
+    <button class="round like-btn" id="likeBtn" title="Swipe right">&#9829;</button>
+  </div>
+  <div class="hint" id="hint" style="display:none">Drag the card, use the buttons, or press the left and right arrow keys</div>
 
-fetch("/users")
-  .then(r => r.json())
-  .then(names => {
-    names.forEach(n => {
-      const opt = document.createElement("option");
-      opt.value = n;
-      opt.textContent = n;
-      select.appendChild(opt);
-    });
-  });
+  <div id="overlay">
+    <h2>It's a match!</h2>
+    <p id="overlayText"></p>
+    <button class="primary" id="keepBtn">Keep swiping</button>
+  </div>
 
-document.getElementById("findBtn").addEventListener("click", () => {
-  results.innerHTML = "";
-  fetch("/matches?name=" + encodeURIComponent(select.value))
-    .then(r => r.json())
-    .then(data => {
-      if (!data.matches || data.matches.length === 0) {
-        const p = document.createElement("p");
-        p.textContent = "No compatible flatmates found.";
-        results.appendChild(p);
-        return;
-      }
-      data.matches.forEach(m => {
-        const card = document.createElement("div");
-        card.className = "card";
-
-        const top = document.createElement("div");
-        top.className = "top";
-        const name = document.createElement("span");
-        name.className = "name";
-        name.textContent = m.name;
-        const score = document.createElement("span");
-        score.className = "score";
-        score.textContent = m.score + "%";
-        top.append(name, score);
-
-        const bar = document.createElement("div");
-        bar.className = "bar";
-        const fill = document.createElement("div");
-        fill.className = "fill";
-        fill.style.width = m.score + "%";
-        bar.appendChild(fill);
-
-        const ul = document.createElement("ul");
-        m.reasons.forEach(r => {
-          const li = document.createElement("li");
-          li.textContent = r;
-          ul.appendChild(li);
-        });
-
-        card.append(top, bar, ul);
-        results.appendChild(card);
-      });
-    });
-});
-</script>
+<script src="app.js"></script>
 </body>
 </html>
