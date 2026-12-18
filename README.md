@@ -2,7 +2,8 @@
 
 Tinder for flatmates: explainable compatibility matching for **campus students in Pune**.
 
-Pick a profile and swipe through flatmates ranked by compatibility. Each card shows a score out of 100 and a plain-language reason for every factor. Swipe right on someone, and if they swipe right on you too, it's a match. Built in C++ (matching engine and web server) with a small HTML/CSS/JS frontend.
+Create a profile, then swipe through flatmates ranked by compatibility. Each card shows a score out of 100 and a plain-language reason for every factor. Swipe right on someone, and if they swipe right on you too, it's a match. Built in C++ (matching engine and web server) with a small HTML/CSS/JS frontend.
+
 ![Flatder swipe screen](docs/image.png)
 
 ## How matching works
@@ -21,21 +22,25 @@ Pick a profile and swipe through flatmates ranked by compatibility. Each card sh
 
 Sleep difference is measured around the clock, so 23:00 and 01:00 are 2 hours apart. A gap of 4 hours or more scores zero for sleep.
 
-## How swiping works
-Cards are shown best match first. Swiping right records a like, and swiping left skips the person. A match happens when the other person has also liked you.
+## Accounts and swiping
+Sign up with a username, a password and your preferences (area, budget range, bedtime, cleanliness, smoking, pets). Cards are shown best match first. Swiping right records a like, and a match happens when the other person has also liked you.
 
-The sample users are fake, so their swipes are **simulated**: a person swipes right on you if your compatibility score plus a small repeatable variation is at least 60. Real accounts would replace this with actual swipes.
+The 10 users in `data/users.txt` are **seed profiles** so a new account has someone to swipe on. Their swipes are simulated: a seed user swipes right if your compatibility score plus a small repeatable variation is at least 60. Real accounts match with each other through real swipes.
+
+**Security notes:** passwords are stored as salted SHA-256 hashes, never as plain text, and login uses an HttpOnly session cookie. This is a learning project. Production systems should use a slow hash like bcrypt or argon2, HTTPS-only cookies and a real database. Swipes and sessions are kept in memory and reset when the server restarts.
 
 ## Project structure
 ```
 backend/
   matcher.h        matching logic (filters, scoring, explanations)
+  accounts.h       password hashing, account file, login sessions
   main.cpp         command-line version
-  server.cpp       web server with /users, /matches and /swipe endpoints
-  third_party/     cpp-httplib (single-file HTTP library)
-data/users.txt     sample users
-frontend/index.html  page layout
+  server.cpp       web server: /signup, /login, /logout, /me, /matches, /swipe
+  third_party/     cpp-httplib (HTTP) and picosha2 (SHA-256), single-file libraries
+data/users.txt     seed profiles
+frontend/index.html  page layout (login, sign-up and swipe views)
 frontend/style.css   styling
+frontend/auth.js     login and sign-up forms
 frontend/app.js      swipe cards, drag handling, match screen
 ```
 
@@ -56,18 +61,27 @@ g++ backend/main.cpp -o app
 ```
 
 ## API
-- `GET /users` returns all user names.
-- `GET /matches?name=Aarav` returns ranked matches with scores and reasons.
-- `GET /swipe?user=Aarav&target=Riya&dir=right` records a swipe and returns `{"match": true}` or `{"match": false}`.
+- `POST /signup` creates an account and logs you in.
+- `POST /login` and `POST /logout` manage the session.
+- `GET /me` returns your profile.
+- `GET /matches` returns ranked matches with scores and reasons for the logged-in user.
+- `POST /swipe` with `target` and `dir` (`left` or `right`) returns `{"match": true}` or `{"match": false}`.
 
 ## User data format
-One user per line in `data/users.txt`:
+Seed profiles are one per line in `data/users.txt`:
 
 ```
 name area minBudget maxBudget sleepHour cleanliness(1-5) smoker okWithSmoker pets okWithPets
 ```
 
+Accounts created through sign-up are saved to `data/accounts.txt` (not committed to Git) in the same format, with a salt and password hash after the name:
+
+```
+username salt hash area minBudget maxBudget sleepHour cleanliness smoker okWithSmoker pets okWithPets
+```
+
 ## Planned
 - Chat between matched users
-- User sign-up and saved profiles
+- Edit profile
+- Chat between matched users
 - Persisting swipes in a database
