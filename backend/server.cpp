@@ -206,6 +206,8 @@ int main() {
 
     svr.set_mount_point("/", "./frontend");
 
-    cout << "Server running on port 8080\n";
-    svr.listen("0.0.0.0", 8080);
+    const char* portEnv = getenv("PORT");
+    int port = portEnv ? atoi(portEnv) : 8080;
+    cout << "Server running on port " << port << "\n";
+    svr.listen("0.0.0.0", port);
 }
