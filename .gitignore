@@ -8,3 +8,5 @@ server
 # Editor and system files
 .vscode/
 .DS_Store
+
+data/accounts.txt
