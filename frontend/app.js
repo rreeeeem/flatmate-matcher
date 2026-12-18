@@ -1,45 +1,28 @@
-const select = document.getElementById("userSelect");
 const stack = document.getElementById("stack");
 const actions = document.getElementById("actions");
 const hint = document.getElementById("hint");
 const overlay = document.getElementById("overlay");
 const overlayText = document.getElementById("overlayText");
 
-let me = "";
 let queue = [];
 let busy = false;
 const mutual = [];
 
-fetch("/users")
-  .then(r => {
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
-  })
-  .then(names => {
-    if (names.length === 0) throw new Error("server returned no users");
-    names.forEach(n => {
-      const opt = document.createElement("option");
-      opt.value = n;
-      opt.textContent = n;
-      select.appendChild(opt);
-    });
-  })
-  .catch(err => {
-    const opt = document.createElement("option");
-    opt.textContent = "Error: " + err.message;
-    select.appendChild(opt);
-  });
-
-document.getElementById("startBtn").addEventListener("click", () => {
-  me = select.value;
+function startSwiping() {
   mutual.length = 0;
-  fetch("/matches?name=" + encodeURIComponent(me))
-    .then(r => r.json())
+  busy = false;
+  stack.innerHTML = "";
+  fetch("/matches")
+    .then(r => {
+      if (r.status === 401) { showAuth(); throw new Error("not logged in"); }
+      return r.json();
+    })
     .then(data => {
       queue = data.matches || [];
       render();
-    });
-});
+    })
+    .catch(() => {});
+}
 
 function buildCard(m) {
   const card = document.createElement("div");
@@ -47,7 +30,7 @@ function buildCard(m) {
 
   const avatar = document.createElement("div");
   avatar.className = "avatar";
-  avatar.textContent = m.name.charAt(0);
+  avatar.textContent = m.name.charAt(0).toUpperCase();
 
   const name = document.createElement("div");
   name.className = "name";
@@ -111,8 +94,14 @@ function swipe(dir) {
   card.style.transform = "translateX(" + (dir === "right" ? 500 : -500) + "px) rotate(" + (dir === "right" ? 30 : -30) + "deg)";
   card.style.opacity = "0";
 
-  fetch("/swipe?user=" + encodeURIComponent(me) + "&target=" + encodeURIComponent(target) + "&dir=" + dir)
-    .then(r => r.json())
+  fetch("/swipe", {
+    method: "POST",
+    body: new URLSearchParams({ target: target, dir: dir })
+  })
+    .then(r => {
+      if (r.status === 401) { showAuth(); throw new Error("not logged in"); }
+      return r.json();
+    })
     .then(data => {
       queue.shift();
       setTimeout(() => {
@@ -124,7 +113,8 @@ function swipe(dir) {
           overlay.style.display = "flex";
         }
       }, 250);
-    });
+    })
+    .catch(() => { busy = false; });
 }
 
 function attachDrag(card, likeStamp, nopeStamp) {
@@ -163,6 +153,7 @@ document.getElementById("nopeBtn").addEventListener("click", () => swipe("left")
 document.getElementById("keepBtn").addEventListener("click", () => { overlay.style.display = "none"; });
 document.addEventListener("keydown", e => {
   if (overlay.style.display === "flex") return;
+  if (document.getElementById("appView").style.display === "none") return;
   if (e.key === "ArrowRight") swipe("right");
   if (e.key === "ArrowLeft") swipe("left");
 });
