@@ -51,7 +51,7 @@ Match scoreMatch(const User& a, const User& b) {
 
 int main(int argc, char** argv) {
     if (argc < 2) { cout << "Usage: ./app <name>\n"; return 0; }
-    vector<User> users = loadUsers("users.txt");
+    vector<User> users = loadUsers("data/users.txt");
 
     const User* me = nullptr;
     for (auto& u : users) if (u.name == argv[1]) me = &u;
