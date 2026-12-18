@@ -3,6 +3,7 @@
 Tinder for flatmates: explainable compatibility matching for **campus students in Pune**.
 
 Pick a profile and swipe through flatmates ranked by compatibility. Each card shows a score out of 100 and a plain-language reason for every factor. Swipe right on someone, and if they swipe right on you too, it's a match. Built in C++ (matching engine and web server) with a small HTML/CSS/JS frontend.
+![Flatder swipe screen](docs/image.png)
 
 ## How matching works
 1. **Dealbreakers filter first.** A pair is dropped if they are in different areas, have non-overlapping budgets, have a smoking or pet conflict, or differ in cleanliness by more than 3 points.
