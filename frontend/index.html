@@ -10,18 +10,79 @@
   <h1>Flatder</h1>
   <p class="sub">Swipe right on flatmates you'd live with. It's a match if they swipe right too.</p>
 
-  <div class="picker">
-    <select id="userSelect"></select>
-    <button class="primary" id="startBtn">Start swiping</button>
+  <!-- Logged-out view -->
+  <div id="authView">
+    <div class="tabs">
+      <button id="tabLogin" class="tab active">Log in</button>
+      <button id="tabSignup" class="tab">Sign up</button>
+    </div>
+
+    <form id="loginForm" class="form">
+      <input id="loginUser" placeholder="Username" autocomplete="username">
+      <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password">
+      <button class="primary" type="submit">Log in</button>
+    </form>
+
+    <form id="signupForm" class="form" style="display:none">
+      <input id="suUser" placeholder="Username (3-20 letters, digits, _)" autocomplete="username">
+      <input id="suPass" type="password" placeholder="Password (6+ characters)" autocomplete="new-password">
+
+      <label>Area</label>
+      <select id="suArea">
+        <option>Kothrud</option>
+        <option>Baner</option>
+        <option>Hinjewadi</option>
+        <option>Wakad</option>
+        <option>Aundh</option>
+        <option>Viman_Nagar</option>
+      </select>
+
+      <label>Monthly budget range (Rs.)</label>
+      <div class="row">
+        <input id="suMin" type="number" placeholder="Min" min="0">
+        <input id="suMax" type="number" placeholder="Max" min="0">
+      </div>
+
+      <label>Usual bedtime (hour, 0-23)</label>
+      <input id="suSleep" type="number" min="0" max="23" placeholder="e.g. 23">
+
+      <label>Cleanliness (1 = relaxed, 5 = spotless)</label>
+      <input id="suClean" type="number" min="1" max="5" placeholder="1-5">
+
+      <label>Do you smoke?</label>
+      <select id="suSmoker"><option value="0">No</option><option value="1">Yes</option></select>
+
+      <label>Fine with a smoking flatmate?</label>
+      <select id="suOkSmoker"><option value="0">No</option><option value="1">Yes</option></select>
+
+      <label>Do you have pets?</label>
+      <select id="suPets"><option value="0">No</option><option value="1">Yes</option></select>
+
+      <label>Fine with a flatmate's pets?</label>
+      <select id="suOkPets"><option value="1">Yes</option><option value="0">No</option></select>
+
+      <button class="primary" type="submit">Create account</button>
+    </form>
+
+    <div id="authMsg" class="msg"></div>
+    <p class="note">Learning project: don't reuse a real password.</p>
   </div>
 
-  <div id="stack"></div>
+  <!-- Logged-in view -->
+  <div id="appView" style="display:none">
+    <div class="topbar">
+      <span id="who"></span>
+      <button id="logoutBtn">Log out</button>
+    </div>
 
-  <div class="actions" id="actions" style="display:none">
-    <button class="round nope-btn" id="nopeBtn" title="Swipe left">&#10005;</button>
-    <button class="round like-btn" id="likeBtn" title="Swipe right">&#9829;</button>
+    <div id="stack"></div>
+
+    <div class="actions" id="actions" style="display:none">
+      <button class="round nope-btn" id="nopeBtn" title="Swipe left">&#10005;</button>
+      <button class="round like-btn" id="likeBtn" title="Swipe right">&#9829;</button>
+    </div>
+    <div class="hint" id="hint" style="display:none">Drag the card, use the buttons, or press the left and right arrow keys</div>
   </div>
-  <div class="hint" id="hint" style="display:none">Drag the card, use the buttons, or press the left and right arrow keys</div>
 
   <div id="overlay">
     <h2>It's a match!</h2>
@@ -29,6 +90,7 @@
     <button class="primary" id="keepBtn">Keep swiping</button>
   </div>
 
+<script src="auth.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
