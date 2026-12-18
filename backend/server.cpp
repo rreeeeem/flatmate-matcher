@@ -8,6 +8,22 @@ static vector<Account> accounts;
 static const string ACCOUNTS_FILE = "data/accounts.txt";
 static const string COOKIE = "flatder_session";
 
+// Basic rate limiting: key -> (count, time of first attempt)
+static map<string, pair<int, time_t>> attempts;
+
+bool blocked(const string& key, int limit) {
+    auto it = attempts.find(key);
+    if (it == attempts.end()) return false;
+    if (time(nullptr) - it->second.second > 600) { attempts.erase(it); return false; }
+    return it->second.first >= limit;
+}
+
+void recordAttempt(const string& key) {
+    auto& a = attempts[key];
+    if (a.first == 0) a.second = time(nullptr);
+    a.first++;
+}
+
 string jsonEscape(const string& s) {
     string out;
     for (char c : s) {
