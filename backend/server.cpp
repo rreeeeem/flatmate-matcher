@@ -215,6 +215,38 @@ int main() {
         sendJson(res, 200, j);
     });
 
+    svr.Get("/groups", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string user = currentUser(req);
+        if (user.empty()) return sendError(res, 401, "Not logged in");
+        int size;
+        if (!getInt(req, "size", 3, 4, size))
+            return sendError(res, 400, "Group size must be 3 or 4");
+        vector<User> all = allProfiles();
+        const User* me = findUser(all, user);
+        if (!me) return sendError(res, 401, "Not logged in");
+
+        vector<Group> gs = findGroups(all, *me, size);
+        string j = "{\"size\":" + to_string(size) + ",\"groups\":[";
+        for (size_t i = 0; i < gs.size(); i++) {
+            if (i) j += ",";
+            j += "{\"members\":[";
+            for (size_t k = 0; k < gs[i].members.size(); k++) {
+                if (k) j += ",";
+                j += "\"" + jsonEscape(gs[i].members[k]) + "\"";
+            }
+            j += "],\"score\":" + to_string(gs[i].score) +
+                 ",\"average\":" + to_string(gs[i].average) + ",\"reasons\":[";
+            for (size_t k = 0; k < gs[i].reasons.size(); k++) {
+                if (k) j += ",";
+                j += "\"" + jsonEscape(gs[i].reasons[k]) + "\"";
+            }
+            j += "]}";
+        }
+        j += "]}";
+        sendJson(res, 200, j);
+    });
+    
     svr.Post("/swipe", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(dataMutex);
         string user = currentUser(req);
