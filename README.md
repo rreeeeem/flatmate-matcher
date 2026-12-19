@@ -5,6 +5,9 @@ Tinder for flatmates: explainable compatibility matching for **campus students i
 Create a profile, then swipe through flatmates ranked by compatibility. Each card shows a score out of 100 and a plain-language reason for every factor. Swipe right on someone, and if they swipe right on you too, it's a match. Built in C++ (matching engine and web server) with a small HTML/CSS/JS frontend.
 
 ![Flatder swipe screen](docs/image.png)
+**Live demo:** https://YOUR-LINK.onrender.com
+
+It runs on a free hosting tier, so the first load can take about a minute, and accounts are cleared whenever the server restarts.
 
 ## How matching works
 1. **Dealbreakers filter first.** A pair is dropped if they are in different areas, have non-overlapping budgets, have a smoking or pet conflict, or differ in cleanliness by more than 3 points.
@@ -27,7 +30,20 @@ Sign up with a username, a password and your preferences (area, budget range, be
 
 The 10 users in `data/users.txt` are **seed profiles** so a new account has someone to swipe on. Their swipes are simulated: a seed user swipes right if your compatibility score plus a small repeatable variation is at least 60. Real accounts match with each other through real swipes.
 
-**Security notes:** passwords are stored as salted SHA-256 hashes, never as plain text, and login uses an HttpOnly session cookie. This is a learning project. Production systems should use a slow hash like bcrypt or argon2, HTTPS-only cookies and a real database. Swipes and sessions are kept in memory and reset when the server restarts.
+## Security
+What the app does:
+- Passwords are stored as **salted SHA-256 hashes**, never as plain text.
+- Sessions use a random token in an **HttpOnly, Secure, SameSite** cookie.
+- **Login is rate-limited:** 5 wrong attempts on a username locks it for 10 minutes. Sign-ups are throttled too.
+- All input is validated on the server, and request size is limited.
+- Responses carry security headers (Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, Referrer-Policy).
+
+Known limits (this is a learning project, not a security-audited product):
+- SHA-256 is fast, so a real system should use a slow password hash such as bcrypt or argon2.
+- The login lock is per username, so someone could deliberately lock another user out for 10 minutes.
+- Sessions, swipes and rate-limit counters are kept in memory and reset when the server restarts.
+- There is no email verification yet, so anyone can sign up with any username.
+- Please don't reuse a real password.
 
 ## Project structure
 ```
@@ -43,6 +59,8 @@ frontend/style.css   styling
 frontend/auth.js     login and sign-up forms
 frontend/app.js      swipe cards, drag handling, match screen
 ```
+## Deployment
+The app is containerised with the `Dockerfile` in the repo root and deployed on Render's free tier. The server reads its port from the `PORT` environment variable.
 
 ## Run it
 Requires `g++` with C++17. From the repo's top folder:
@@ -81,7 +99,7 @@ username salt hash area minBudget maxBudget sleepHour cleanliness smoker okWithS
 ```
 
 ## Planned
-- Chat between matched users
+- Email verification at sign-up
+- A database for accounts, so they survive restarts
 - Edit profile
 - Chat between matched users
-- Persisting swipes in a database
