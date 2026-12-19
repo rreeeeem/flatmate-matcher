@@ -85,7 +85,7 @@ void startSession(httplib::Response& res, const string& username) {
     string tok = randomHex(24);
     sessions[tok] = username;
     res.set_header("Set-Cookie", COOKIE + "=" + tok +
-                   "; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800");
+                    "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800");
 }
 
 bool getInt(const httplib::Request& req, const string& key, int lo, int hi, int& out) {
@@ -112,9 +112,17 @@ int main() {
     accounts = loadAccounts(ACCOUNTS_FILE);
     httplib::Server svr;
     svr.set_payload_max_length(10000);
-
+    svr.set_default_headers({
+        {"X-Content-Type-Options", "nosniff"},
+        {"X-Frame-Options", "DENY"},
+        {"Referrer-Policy", "no-referrer"},
+        {"Content-Security-Policy",
+         "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"}
+    });
     svr.Post("/signup", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(dataMutex);
+        if (blocked("signup", 20))
+        return sendError(res, 429, "Too many sign-ups right now. Try again later");
         Account a;
         a.username = req.get_param_value("username");
         string password = req.get_param_value("password");
@@ -144,6 +152,7 @@ int main() {
         a.hash = hashPassword(a.salt, password);
         accounts.push_back(a);
         appendAccount(ACCOUNTS_FILE, a);
+        recordAttempt("signup");
         startSession(res, a.username);
         sendJson(res, 200, "{\"ok\":true}");
     });
@@ -152,19 +161,24 @@ int main() {
         lock_guard<mutex> lock(dataMutex);
         string username = req.get_param_value("username");
         string password = req.get_param_value("password");
+        string key = "login:" + username;
+        if (blocked(key, 5))
+            return sendError(res, 429, "Too many attempts. Try again in 10 minutes");
         for (auto& a : accounts) {
             if (a.username == username && a.hash == hashPassword(a.salt, password)) {
+                attempts.erase(key);
                 startSession(res, username);
                 return sendJson(res, 200, "{\"ok\":true}");
             }
         }
+        recordAttempt(key);
         sendError(res, 401, "Wrong username or password");
     });
 
     svr.Post("/logout", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(dataMutex);
         sessions.erase(cookieToken(req));
-        res.set_header("Set-Cookie", COOKIE + "=; Path=/; HttpOnly; Max-Age=0");
+        res.set_header("Set-Cookie", COOKIE + "=; Path=/; HttpOnly; Secure; Max-Age=0");
         sendJson(res, 200, "{\"ok\":true}");
     });
 
