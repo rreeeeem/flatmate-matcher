@@ -41,6 +41,22 @@ Most flatmate apps rank pairs. Flatder adds two things:
 
 All four tabs (**Swipe**, **Groups of 3**, **Groups of 4**, **Almost matches**) use the same swipe cards. A group is a match when every other member is interested too.
 
+## What makes Flatder different
+Most flatmate apps rank pairs. Flatder adds two things:
+
+**1. Group flat formation (3 or 4 people).** Most flats are shared by more than two people, so the app finds the best *group*.
+- Every pair in the group must pass the dealbreaker rules, because flatmates live with each other and not just with you.
+- A group is scored by its **weakest pair**, with the average as a tie-breaker. One bad pair ruins a flat, so the minimum is the right measure.
+- Budget ranges are intervals, and if every pair of intervals overlaps, they all share a common range (Helly's theorem in one dimension). So checking pairs is enough, and the group's shared budget is computed afterwards.
+- The search is a backtracking search over your top 25 candidates (at most 2,300 combinations), pruned as soon as a pair is incompatible or the weakest pair falls below the current top 5.
+
+**2. "What would make it a match" (counterfactual explanations).** For people who were filtered out, the app finds the smallest change that would fix it, and the score you would get afterwards.
+- It only suggests changes to flexible preferences: budget, and a cleanliness gap that is just over the limit.
+- It never suggests changing area, smoking or pets, so those conflicts are shown as conflicts and not as advice.
+- The "would score X%" figure comes from running the real scoring function on a copy of your profile with the change applied, so it can't drift from the actual rules. Suggestions that would score below 40% are dropped.
+
+All four tabs (**Swipe**, **Groups of 3**, **Groups of 4**, **Almost matches**) use the same swipe cards. A group is a match when every other member is interested too.
+
 ## Accounts and swiping
 Sign up with a username, a password and your preferences (area, budget range, bedtime, cleanliness, smoking, pets). Cards are shown best match first. Swiping right records a like, and a match happens when the other person has also liked you.
 
