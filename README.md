@@ -87,6 +87,7 @@ backend/
   server.cpp       web server: /signup, /login, /logout, /me, /matches, /swipe
   third_party/     cpp-httplib (HTTP) and picosha2 (SHA-256), single-file libraries
 data/users.txt     seed profiles
+docs/DECISIONS.md  design decisions and trade-offs
 frontend/index.html  page layout (login, sign-up and swipe views)
 frontend/style.css   styling
 frontend/auth.js     login and sign-up forms
