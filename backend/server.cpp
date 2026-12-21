@@ -2,6 +2,15 @@
 #include "third_party/httplib.h"
 
 static map<string, set<string>> likes;
+static map<string, set<string>> groupLikes;
+static map<string, set<string>> almostLikes;
+
+// Repeatable pseudo-random variation in [-10, 10] for simulated seed swipes
+int seedVariation(const string& s) {
+    int v = 0;
+    for (char c : s) v += c;
+    return (v % 21) - 10;
+}
 static mutex dataMutex;
 static vector<User> seeds;
 static vector<Account> accounts;
@@ -274,6 +283,82 @@ int main() {
         }
         j += "]}";
         sendJson(res, 200, j);
+    });
+
+    svr.Post("/groupswipe", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string user = currentUser(req);
+        if (user.empty()) return sendError(res, 401, "Not logged in");
+        vector<User> all = allProfiles();
+        const User* me = findUser(all, user);
+        if (!me) return sendError(res, 401, "Not logged in");
+
+        vector<string> names;
+        string cur;
+        for (char c : req.get_param_value("members")) {
+            if (c == ',') { names.push_back(cur); cur.clear(); }
+            else cur += c;
+        }
+        names.push_back(cur);
+
+        set<string> uniq(names.begin(), names.end());
+        if (names.size() < 3 || names.size() > 4 || uniq.size() != names.size() ||
+            !uniq.count(me->name))
+            return sendError(res, 400, "Invalid group");
+
+        vector<const User*> mem;
+        for (auto& n : names) {
+            const User* u = findUser(all, n);
+            if (!u) return sendError(res, 404, "User not found");
+            mem.push_back(u);
+        }
+        for (size_t i = 0; i < mem.size(); i++)
+            for (size_t j = i + 1; j < mem.size(); j++)
+                if (dealbreaker(*mem[i], *mem[j])) return sendError(res, 400, "Invalid group");
+
+        vector<string> sorted(names);
+        sort(sorted.begin(), sorted.end());
+        string key;
+        for (auto& n : sorted) key += n + ",";
+
+        bool matched = false;
+        if (req.get_param_value("dir") == "right") {
+            groupLikes[key].insert(me->name);
+            int gscore = buildGroup(mem).score;
+            matched = true;
+            for (auto* u : mem) {
+                if (u->name == me->name) continue;
+                bool joined = groupLikes[key].count(u->name) > 0;
+                if (!joined && isSeed(u->name))
+                    joined = gscore + seedVariation(u->name + key) >= 60;
+                if (!joined) { matched = false; break; }
+            }
+        }
+        sendJson(res, 200, string("{\"match\":") + (matched ? "true" : "false") + "}");
+    });
+
+    svr.Post("/almostswipe", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string user = currentUser(req);
+        if (user.empty()) return sendError(res, 401, "Not logged in");
+        vector<User> all = allProfiles();
+        const User* me = findUser(all, user);
+        if (!me) return sendError(res, 401, "Not logged in");
+
+        string target = req.get_param_value("target");
+        vector<Almost> as = findAlmost(all, *me, 1000);
+        const Almost* hit = nullptr;
+        for (auto& a : as) if (a.name == target) hit = &a;
+        if (!hit) return sendError(res, 404, "Not an almost match");
+
+        bool matched = false;
+        if (req.get_param_value("dir") == "right") {
+            almostLikes[me->name].insert(target);
+            matched = almostLikes[target].count(me->name) > 0 ||
+                      (isSeed(target) &&
+                       hit->scoreIfFixed + seedVariation(target + me->name) >= 60);
+        }
+        sendJson(res, 200, string("{\"match\":") + (matched ? "true" : "false") + "}");
     });
 
     svr.Post("/swipe", [&](const httplib::Request& req, httplib::Response& res) {
