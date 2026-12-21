@@ -87,6 +87,7 @@ function render() {
 
 function swipe(dir) {
   if (busy || queue.length === 0) return;
+  if (document.getElementById("groupsView").style.display === "block") return;
   busy = true;
   const card = stack.querySelector(".card");
   const target = queue[0].name;
