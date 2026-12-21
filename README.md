@@ -2,7 +2,7 @@
 
 Tinder for flatmates: explainable compatibility matching for **campus students in Pune**.
 
-Create a profile, then swipe through flatmates ranked by compatibility. Each card shows a score out of 100 and a plain-language reason for every factor. Swipe right on someone, and if they swipe right on you too, it's a match. Built in C++ (matching engine and web server) with a small HTML/CSS/JS frontend.
+Create a profile, then swipe through flatmates ranked by compatibility. Beyond pairs, Flatder finds the best **groups of 3 or 4** to share a flat and tells you **what to adjust** when a good match was filtered out. Every card shows a score and a plain-language reason for it. Built in C++ (matching engine and web server) with a small HTML/CSS/JS frontend.
 
 ![Flatder swipe screen](docs/image.png)
 **Live demo:** https://YOUR-LINK.onrender.com
@@ -24,6 +24,22 @@ It runs on a free hosting tier, so the first load can take about a minute, and a
 3. **Every match explains itself**, for example "Sleep times 1 hr apart" or "Budget overlap: 80%".
 
 Sleep difference is measured around the clock, so 23:00 and 01:00 are 2 hours apart. A gap of 4 hours or more scores zero for sleep.
+
+## What makes Flatder different
+Most flatmate apps rank pairs. Flatder adds two things:
+
+**1. Group flat formation (3 or 4 people).** Most flats are shared by more than two people, so the app finds the best *group*.
+- Every pair in the group must pass the dealbreaker rules, because flatmates live with each other and not just with you.
+- A group is scored by its **weakest pair**, with the average as a tie-breaker. One bad pair ruins a flat, so the minimum is the right measure.
+- Budget ranges are intervals, and if every pair of intervals overlaps, they all share a common range (Helly's theorem in one dimension). So checking pairs is enough, and the group's shared budget is computed afterwards.
+- The search is a backtracking search over your top 25 candidates (at most 2,300 combinations), pruned as soon as a pair is incompatible or the weakest pair falls below the current top 5.
+
+**2. "What would make it a match" (counterfactual explanations).** For people who were filtered out, the app finds the smallest change that would fix it, and the score you would get afterwards.
+- It only suggests changes to flexible preferences: budget, and a cleanliness gap that is just over the limit.
+- It never suggests changing area, smoking or pets, so those conflicts are shown as conflicts and not as advice.
+- The "would score X%" figure comes from running the real scoring function on a copy of your profile with the change applied, so it can't drift from the actual rules. Suggestions that would score below 40% are dropped.
+
+All four tabs (**Swipe**, **Groups of 3**, **Groups of 4**, **Almost matches**) use the same swipe cards. A group is a match when every other member is interested too.
 
 ## Accounts and swiping
 Sign up with a username, a password and your preferences (area, budget range, bedtime, cleanliness, smoking, pets). Cards are shown best match first. Swiping right records a like, and a match happens when the other person has also liked you.
@@ -48,7 +64,8 @@ Known limits (this is a learning project, not a security-audited product):
 ## Project structure
 ```
 backend/
-  matcher.h        matching logic (filters, scoring, explanations)
+  matcher.h        matching logic: filters, scoring, groups, almost matches
+  frontend/groups.js   tab switching
   accounts.h       password hashing, account file, login sessions
   main.cpp         command-line version
   server.cpp       web server: /signup, /login, /logout, /me, /matches, /swipe
@@ -57,7 +74,7 @@ data/users.txt     seed profiles
 frontend/index.html  page layout (login, sign-up and swipe views)
 frontend/style.css   styling
 frontend/auth.js     login and sign-up forms
-frontend/app.js      swipe cards, drag handling, match screen
+frontend/app.js      swipe deck for all four tabs, drag handling, match screen
 ```
 ## Deployment
 The app is containerised with the `Dockerfile` in the repo root and deployed on Render's free tier. The server reads its port from the `PORT` environment variable.
@@ -82,8 +99,10 @@ g++ backend/main.cpp -o app
 - `POST /signup` creates an account and logs you in.
 - `POST /login` and `POST /logout` manage the session.
 - `GET /me` returns your profile.
-- `GET /matches` returns ranked matches with scores and reasons for the logged-in user.
-- `POST /swipe` with `target` and `dir` (`left` or `right`) returns `{"match": true}` or `{"match": false}`.
+- `GET /matches` returns ranked matches with scores and reasons.
+- `GET /groups?size=3` or `size=4` returns the best groups with a weakest-pair score.
+- `GET /almost` returns near misses with what to adjust.
+- `POST /swipe`, `POST /groupswipe` and `POST /almostswipe` record a swipe and return `{"match": true}` or `{"match": false}`.
 
 ## User data format
 Seed profiles are one per line in `data/users.txt`:
