@@ -11,6 +11,19 @@ int main(int argc, char** argv) {
     for (auto& u : users) if (u.name == argv[1]) me = &u;
     if (!me) { cout << "User not found\n"; return 0; }
 
+        if (argc >= 3 && string(argv[2]) == "almost") {
+        vector<Almost> as = findAlmost(users, *me);
+        cout << "Almost matches for " << me->name << ":\n";
+        if (as.empty()) cout << "None found.\n";
+        for (int i = 0; i < (int)as.size(); i++) {
+            cout << i + 1 << ". " << as[i].name << " - would score "
+                 << as[i].scoreIfFixed << "% if adjusted\n";
+            for (auto& b : as[i].blockers) cout << "     blocked by: " << b << "\n";
+            for (auto& t : as[i].tips) cout << "     to fix: " << t << "\n";
+        }
+        return 0;
+    }
+    
     int size = argc >= 3 ? atoi(argv[2]) : 0;
 
     if (size >= 3 && size <= 4) {
