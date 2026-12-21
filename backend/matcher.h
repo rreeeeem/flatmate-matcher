@@ -161,3 +161,64 @@ inline vector<Group> findGroups(const vector<User>& users, const User& me,
     go(0, 100);
     return best;
 }
+
+struct Almost {
+    string name;
+    int scoreIfFixed = 0;
+    vector<string> blockers;
+    vector<string> tips;
+};
+
+// People who were filtered out, but only because of negotiable preferences.
+// For each one: what blocked it, the smallest change that fixes it,
+// and the score you would get after that change.
+inline vector<Almost> findAlmost(const vector<User>& users, const User& me, int topK = 5) {
+    vector<Almost> out;
+    for (auto& u : users) {
+        if (u.name == me.name || !dealbreaker(me, u)) continue;
+
+        // Area, smoking and pets are not things to "adjust", so skip those people
+        if (u.area != me.area) continue;
+        if ((u.smoker && !me.okSmoker) || (me.smoker && !u.okSmoker)) continue;
+        if ((u.pets && !me.okPets) || (me.pets && !u.okPets)) continue;
+
+        Almost a;
+        a.name = u.name;
+        User fixed = me;   // a copy of your profile with the change applied
+
+        if (max(me.minB, u.minB) > min(me.maxB, u.maxB)) {
+            if (me.maxB < u.minB) {
+                int gap = u.minB - me.maxB;
+                a.blockers.push_back("No budget overlap: your maximum is Rs. " + to_string(me.maxB) +
+                                     ", their minimum is Rs. " + to_string(u.minB));
+                a.tips.push_back("Raise your maximum budget by Rs. " + to_string(gap) +
+                                 " (to Rs. " + to_string(u.minB) + ")");
+                fixed.maxB = u.minB;
+            } else {
+                int gap = me.minB - u.maxB;
+                a.blockers.push_back("No budget overlap: your minimum is Rs. " + to_string(me.minB) +
+                                     ", their maximum is Rs. " + to_string(u.maxB));
+                a.tips.push_back("Lower your minimum budget by Rs. " + to_string(gap) +
+                                 " (to Rs. " + to_string(u.maxB) + ")");
+                fixed.minB = u.maxB;
+            }
+        }
+
+        if (abs(me.clean - u.clean) > 3) {
+            a.blockers.push_back("Cleanliness differs by " + to_string(abs(me.clean - u.clean)) +
+                                 " (flatmates more than 3 apart are filtered out)");
+            a.tips.push_back("If you can be flexible by 1 point on cleanliness, this becomes possible");
+            fixed.clean += (u.clean > me.clean) ? 1 : -1;
+        }
+
+        if (dealbreaker(fixed, u)) continue;
+        a.scoreIfFixed = scoreMatch(fixed, u).score;
+        if (a.scoreIfFixed < 40) continue;
+        out.push_back(a);
+    }
+    sort(out.begin(), out.end(), [](const Almost& x, const Almost& y) {
+        return x.scoreIfFixed > y.scoreIfFixed;
+    });
+    if ((int)out.size() > topK) out.resize(topK);
+    return out;
+}
