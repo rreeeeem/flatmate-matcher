@@ -59,3 +59,5 @@ ul { margin: 0; padding-left: 20px; color: #8b949e; line-height: 1.7; }
 .gscore { color: #ff4b5c; font-weight: 700; margin: 4px 0 8px; }
 .gcard ul { margin: 0; padding-left: 20px; color: #8b949e; line-height: 1.6; font-size: 14px; }
 .gnote { color: #8b949e; font-size: 13px; margin: 0 0 12px; text-align: center; }
+
+.tabs { flex-wrap: wrap; justify-content: center; }

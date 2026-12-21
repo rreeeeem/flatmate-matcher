@@ -247,6 +247,35 @@ int main() {
         sendJson(res, 200, j);
     });
     
+    svr.Get("/almost", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string user = currentUser(req);
+        if (user.empty()) return sendError(res, 401, "Not logged in");
+        vector<User> all = allProfiles();
+        const User* me = findUser(all, user);
+        if (!me) return sendError(res, 401, "Not logged in");
+
+        vector<Almost> as = findAlmost(all, *me);
+        string j = "{\"almost\":[";
+        for (size_t i = 0; i < as.size(); i++) {
+            if (i) j += ",";
+            j += "{\"name\":\"" + jsonEscape(as[i].name) + "\",\"scoreIfFixed\":" +
+                 to_string(as[i].scoreIfFixed) + ",\"blockers\":[";
+            for (size_t k = 0; k < as[i].blockers.size(); k++) {
+                if (k) j += ",";
+                j += "\"" + jsonEscape(as[i].blockers[k]) + "\"";
+            }
+            j += "],\"tips\":[";
+            for (size_t k = 0; k < as[i].tips.size(); k++) {
+                if (k) j += ",";
+                j += "\"" + jsonEscape(as[i].tips[k]) + "\"";
+            }
+            j += "]}";
+        }
+        j += "]}";
+        sendJson(res, 200, j);
+    });
+
     svr.Post("/swipe", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(dataMutex);
         string user = currentUser(req);
