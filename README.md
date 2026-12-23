@@ -64,17 +64,22 @@ The 10 users in `data/users.txt` are **seed profiles** so a new account has some
 
 ## Security
 What the app does:
+- **Email verification at sign-up.** The server emails a 6-digit code (valid for 10 minutes, 5 wrong guesses allowed) through the Brevo API, and the profile form only appears after the code is verified. The code is checked again on the final sign-up request, so the step can't be skipped by calling the API directly.
+- **One account per email.** Only a one-way SHA-256 hash of the email is stored, used to stop duplicates. The address itself is not kept.
+- **Optional college-only sign-up.** If the `ALLOWED_DOMAIN` environment variable is set, only addresses at that domain can request a code.
+- **Limits on sending:** 3 codes per email and 100 in total per 10 minutes, and 200 per day, to protect the free email quota.
 - Passwords are stored as **salted SHA-256 hashes**, never as plain text.
 - Sessions use a random token in an **HttpOnly, Secure, SameSite** cookie.
 - **Login is rate-limited:** 5 wrong attempts on a username locks it for 10 minutes. Sign-ups are throttled too.
 - All input is validated on the server, and request size is limited.
 - Responses carry security headers (Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, Referrer-Policy).
+- API keys are read from environment variables and are never stored in the repo.
 
 Known limits (this is a learning project, not a security-audited product):
 - SHA-256 is fast, so a real system should use a slow password hash such as bcrypt or argon2.
 - The login lock is per username, so someone could deliberately lock another user out for 10 minutes.
-- Sessions, swipes and rate-limit counters are kept in memory and reset when the server restarts.
-- There is no email verification yet, so anyone can sign up with any username.
+- Sessions, swipes, pending codes and rate-limit counters are kept in memory and reset when the server restarts, and accounts are stored in a flat file that the free hosting tier loses on restart.
+- Verification emails are sent from a Gmail address through Brevo's free plan, so they may land in spam.
 - Please don't reuse a real password.
 
 ## Project structure
@@ -95,6 +100,11 @@ frontend/app.js      swipe deck for all four tabs, drag handling, match screen
 ```
 ## Deployment
 The app is containerised with the `Dockerfile` in the repo root and deployed on Render's free tier. The server reads its port from the `PORT` environment variable.
+Environment variables (set in the host's dashboard, never committed):
+- `BREVO_API_KEY`: Brevo API key with permission to send transactional email
+- `BREVO_SENDER`: the verified sender address
+- `ALLOWED_DOMAIN` (optional): restrict sign-up to one email domain
+- `PORT`: set by the host
 
 ## Run it
 Requires `g++` with C++17. From the repo's top folder:
@@ -113,7 +123,9 @@ g++ backend/main.cpp -o app
 ```
 
 ## API
-- `POST /signup` creates an account and logs you in.
+- `POST /sendcode` emails a verification code to an address.
+- `POST /checkcode` checks the code before the profile step.
+- `POST /signup` creates an account (needs a verified code) and logs you in.
 - `POST /login` and `POST /logout` manage the session.
 - `GET /me` returns your profile.
 - `GET /matches` returns ranked matches with scores and reasons.
@@ -131,11 +143,10 @@ name area minBudget maxBudget sleepHour cleanliness(1-5) smoker okWithSmoker pet
 Accounts created through sign-up are saved to `data/accounts.txt` (not committed to Git) in the same format, with a salt and password hash after the name:
 
 ```
-username salt hash area minBudget maxBudget sleepHour cleanliness smoker okWithSmoker pets okWithPets
+username salt hash emailHash area minBudget maxBudget sleepHour cleanliness smoker okWithSmoker pets okWithPets
 ```
 
 ## Planned
-- Email verification at sign-up
 - A database for accounts, so they survive restarts
 - Edit profile
 - Chat between matched users
