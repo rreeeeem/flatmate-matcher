@@ -24,44 +24,63 @@
     </form>
 
     <form id="signupForm" class="form" style="display:none">
-      <input id="suUser" placeholder="Username (3-20 letters, digits, _)" autocomplete="username">
-      <input id="suPass" type="password" placeholder="Password (6+ characters)" autocomplete="new-password">
+      <div id="suStep1" class="form">
+        <input id="suEmail" type="email" placeholder="Your email address" autocomplete="email">
+        <button type="button" class="primary" id="sendCodeBtn">Send code</button>
 
-      <label>Area</label>
-      <select id="suArea">
-        <option>Kothrud</option>
-        <option>Baner</option>
-        <option>Hinjewadi</option>
-        <option>Wakad</option>
-        <option>Aundh</option>
-        <option>Viman_Nagar</option>
-      </select>
+        <div id="codeBox" class="form" style="display:none">
+          <input id="suCode" placeholder="Enter the 6-digit code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+          <button type="button" class="primary" id="verifyBtn">Verify email</button>
+          <div class="links">
+            <button type="button" class="linkbtn" id="resendBtn" disabled>Resend code</button>
+            <button type="button" class="linkbtn" id="changeEmailBtn">Change email</button>
+          </div>
+        </div>
 
-      <label>Monthly budget range (Rs.)</label>
-      <div class="row">
-        <input id="suMin" type="number" placeholder="Min" min="0">
-        <input id="suMax" type="number" placeholder="Max" min="0">
+        <p class="note">Step 1 of 2: we email you a code to verify your address. Check your spam folder too. After sign-up we keep only a one-way hash of your email, used to stop duplicate accounts.</p>
       </div>
 
-      <label>Usual bedtime (hour, 0-23)</label>
-      <input id="suSleep" type="number" min="0" max="23" placeholder="e.g. 23">
+      <div id="suStep2" class="form" style="display:none">
+        <p class="note" id="verifiedNote"></p>
+        <input id="suUser" placeholder="Username (3-20 letters, digits, _)" autocomplete="username">
+        <input id="suPass" type="password" placeholder="Password (6+ characters)" autocomplete="new-password">
 
-      <label>Cleanliness (1 = relaxed, 5 = spotless)</label>
-      <input id="suClean" type="number" min="1" max="5" placeholder="1-5">
+        <label>Area</label>
+        <select id="suArea">
+          <option>Kothrud</option>
+          <option>Baner</option>
+          <option>Hinjewadi</option>
+          <option>Wakad</option>
+          <option>Aundh</option>
+          <option>Viman_Nagar</option>
+        </select>
 
-      <label>Do you smoke?</label>
-      <select id="suSmoker"><option value="0">No</option><option value="1">Yes</option></select>
+        <label>Monthly budget range (Rs.)</label>
+        <div class="row">
+          <input id="suMin" type="number" placeholder="Min" min="0">
+          <input id="suMax" type="number" placeholder="Max" min="0">
+        </div>
 
-      <label>Fine with a smoking flatmate?</label>
-      <select id="suOkSmoker"><option value="0">No</option><option value="1">Yes</option></select>
+        <label>Usual bedtime (hour, 0-23)</label>
+        <input id="suSleep" type="number" min="0" max="23" placeholder="e.g. 23">
 
-      <label>Do you have pets?</label>
-      <select id="suPets"><option value="0">No</option><option value="1">Yes</option></select>
+        <label>Cleanliness (1 = relaxed, 5 = spotless)</label>
+        <input id="suClean" type="number" min="1" max="5" placeholder="1-5">
 
-      <label>Fine with a flatmate's pets?</label>
-      <select id="suOkPets"><option value="1">Yes</option><option value="0">No</option></select>
+        <label>Do you smoke?</label>
+        <select id="suSmoker"><option value="0">No</option><option value="1">Yes</option></select>
 
-      <button class="primary" type="submit">Create account</button>
+        <label>Fine with a smoking flatmate?</label>
+        <select id="suOkSmoker"><option value="0">No</option><option value="1">Yes</option></select>
+
+        <label>Do you have pets?</label>
+        <select id="suPets"><option value="0">No</option><option value="1">Yes</option></select>
+
+        <label>Fine with a flatmate's pets?</label>
+        <select id="suOkPets"><option value="1">Yes</option><option value="0">No</option></select>
+
+        <button class="primary" type="submit">Create account</button>
+      </div>
     </form>
 
     <div id="authMsg" class="msg"></div>
@@ -83,7 +102,6 @@
     </div>
 
     <div id="stack"></div>
-    <div id="groupsView" style="display:none"></div>
 
     <div class="actions" id="actions" style="display:none">
       <button class="round nope-btn" id="nopeBtn" title="Swipe left">&#10005;</button>

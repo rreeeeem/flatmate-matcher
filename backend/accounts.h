@@ -3,7 +3,7 @@
 #include "third_party/picosha2.h"
 
 struct Account {
-    string username, salt, hash;
+    string username, salt, hash, emailHash;
     User profile;
 };
 
@@ -23,6 +23,11 @@ inline string hashPassword(const string& salt, const string& password) {
     return picosha2::hash256_hex_string(salt + password);
 }
 
+// One-way hash of an email, only used to stop duplicate accounts
+inline string hashEmail(const string& email) {
+    return picosha2::hash256_hex_string("flatder-email:" + email);
+}
+
 // Letters, digits and underscore only, within a length range
 inline bool validText(const string& s, size_t minLen, size_t maxLen) {
     if (s.size() < minLen || s.size() > maxLen) return false;
@@ -35,7 +40,7 @@ inline vector<Account> loadAccounts(const string& file) {
     vector<Account> v;
     ifstream in(file);
     Account a;
-    while (in >> a.username >> a.salt >> a.hash
+    while (in >> a.username >> a.salt >> a.hash >> a.emailHash
               >> a.profile.area >> a.profile.minB >> a.profile.maxB
               >> a.profile.sleep >> a.profile.clean
               >> a.profile.smoker >> a.profile.okSmoker
@@ -48,7 +53,7 @@ inline vector<Account> loadAccounts(const string& file) {
 
 inline void appendAccount(const string& file, const Account& a) {
     ofstream out(file, ios::app);
-    out << a.username << " " << a.salt << " " << a.hash << " "
+    out << a.username << " " << a.salt << " " << a.hash << " " << a.emailHash << " "
         << a.profile.area << " " << a.profile.minB << " " << a.profile.maxB << " "
         << a.profile.sleep << " " << a.profile.clean << " "
         << a.profile.smoker << " " << a.profile.okSmoker << " "

@@ -1,3 +1,4 @@
+#define CPPHTTPLIB_OPENSSL_SUPPORT
 #include "accounts.h"
 #include "third_party/httplib.h"
 
@@ -49,6 +50,66 @@ void sendJson(httplib::Response& res, int status, const string& body) {
 
 void sendError(httplib::Response& res, int status, const string& msg) {
     sendJson(res, status, "{\"error\":\"" + jsonEscape(msg) + "\"}");
+}
+
+struct PendingCode { string code; time_t expires; int tries; };
+static map<string, PendingCode> pendingCodes;
+static int sentToday = 0;
+static time_t dayStart = 0;
+
+string lower(string s) {
+    for (auto& c : s) c = tolower((unsigned char)c);
+    return s;
+}
+
+bool validEmail(const string& e) {
+    if (e.size() < 5 || e.size() > 100) return false;
+    size_t at = e.find('@');
+    if (at == string::npos || at == 0 || e.find('@', at + 1) != string::npos) return false;
+    string domain = e.substr(at + 1);
+    if (domain.find('.') == string::npos || domain.front() == '.' || domain.back() == '.')
+        return false;
+    for (size_t i = 0; i < e.size(); i++) {
+        char c = e[i];
+        bool ok = isalnum((unsigned char)c) || c == '.' || c == '_' || c == '-' ||
+                  c == '+' || (c == '@' && i == at);
+        if (!ok) return false;
+    }
+    return true;
+}
+
+string newCode() {
+    static random_device rd;
+    uniform_int_distribution<int> dist(0, 999999);
+    char buf[8];
+    snprintf(buf, sizeof buf, "%06d", dist(rd));
+    return buf;
+}
+
+bool quotaOk() {
+    time_t now = time(nullptr);
+    if (now - dayStart > 86400) { dayStart = now; sentToday = 0; }
+    return sentToday < 200;
+}
+
+bool sendCodeEmail(const string& email, const string& code) {
+    const char* key = getenv("BREVO_API_KEY");
+    const char* sender = getenv("BREVO_SENDER");
+    if (!key || !sender) { cerr << "BREVO_API_KEY or BREVO_SENDER is not set\n"; return false; }    
+    httplib::SSLClient cli("api.brevo.com");
+    cli.set_ca_cert_path("/etc/ssl/certs/ca-certificates.crt");
+    cli.enable_server_certificate_verification(true);
+    cli.set_connection_timeout(5);
+    cli.set_read_timeout(10);
+    string body = string("{\"sender\":{\"name\":\"Flatder\",\"email\":\"") + jsonEscape(sender) +
+        "\"},\"to\":[{\"email\":\"" + jsonEscape(email) + "\"}],\"subject\":\"Your Flatder code: " +
+        code + "\",\"textContent\":\"Your Flatder verification code is " + code +
+        ". It expires in 10 minutes. If you did not ask for it, you can ignore this email.\"}";
+    httplib::Headers h = {{"api-key", key}};
+    auto res = cli.Post("/v3/smtp/email", h, body, "application/json");
+    if (!res) { cerr << "Brevo request failed: " << httplib::to_string(res.error()) << "\n"; return false; }
+    if (res->status < 200 || res->status >= 300) { cerr << "Brevo error " << res->status << ": " << res->body << "\n"; return false; }
+    return true;
 }
 
 vector<User> allProfiles() {
@@ -128,13 +189,78 @@ int main() {
         {"Content-Security-Policy",
          "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"}
     });
+    svr.Post("/sendcode", [&](const httplib::Request& req, httplib::Response& res) {
+        string email = lower(req.get_param_value("email"));
+        string code;
+        {
+            lock_guard<mutex> lock(dataMutex);
+            if (!validEmail(email))
+                return sendError(res, 400, "Please enter a valid email address");
+
+            const char* dom = getenv("ALLOWED_DOMAIN");
+            if (dom && *dom) {
+                string suffix = "@" + lower(dom);
+                if (email.size() < suffix.size() ||
+                    email.compare(email.size() - suffix.size(), suffix.size(), suffix) != 0)
+                    return sendError(res, 400, "Please use your " + suffix + " email address");
+            }
+
+            string eh = hashEmail(email);
+            for (auto& a : accounts)
+                if (a.emailHash == eh)
+                    return sendError(res, 409, "That email already has an account");
+
+            if (blocked("code:" + email, 3) || blocked("code-all", 100))
+                return sendError(res, 429, "Too many codes requested. Try again in 10 minutes");
+            if (!quotaOk())
+                return sendError(res, 429, "Daily email limit reached. Try again tomorrow");
+
+            for (auto it = pendingCodes.begin(); it != pendingCodes.end();)
+                it = (it->second.expires < time(nullptr)) ? pendingCodes.erase(it) : next(it);
+
+            code = newCode();
+            pendingCodes[email] = PendingCode{code, time(nullptr) + 600, 0};
+            recordAttempt("code:" + email);
+            recordAttempt("code-all");
+            sentToday++;
+        }
+
+        // The slow network call happens outside the lock
+        if (!sendCodeEmail(email, code)) {
+            lock_guard<mutex> lock(dataMutex);
+            pendingCodes.erase(email);
+            return sendError(res, 502, "Could not send the email. Please try again later");
+        }
+        sendJson(res, 200, "{\"ok\":true}");
+    });
+    svr.Post("/checkcode", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(dataMutex);
+        string email = lower(req.get_param_value("email"));
+        string code = req.get_param_value("code");
+        auto it = pendingCodes.find(email);
+        if (it == pendingCodes.end() || it->second.expires < time(nullptr))
+            return sendError(res, 400, "Request a verification code first");
+        if (it->second.tries >= 5) {
+            pendingCodes.erase(it);
+            return sendError(res, 429, "Too many wrong codes. Request a new one");
+        }
+        if (it->second.code != code) {
+            it->second.tries++;
+            return sendError(res, 400, "Wrong code");
+        }
+        it->second.expires = time(nullptr) + 900;   // 15 minutes to finish the profile
+        sendJson(res, 200, "{\"ok\":true}");
+    });
+
     svr.Post("/signup", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(dataMutex);
         if (blocked("signup", 20))
-        return sendError(res, 429, "Too many sign-ups right now. Try again later");
+            return sendError(res, 429, "Too many sign-ups right now. Try again later");
         Account a;
         a.username = req.get_param_value("username");
         string password = req.get_param_value("password");
+        string email = lower(req.get_param_value("email"));
+        string code = req.get_param_value("code");
         User& p = a.profile;
         p.name = a.username;
         p.area = req.get_param_value("area");
@@ -153,8 +279,28 @@ int main() {
             return sendError(res, 400, "Please fill in every field with valid values");
         if (p.minB > p.maxB)
             return sendError(res, 400, "Minimum budget cannot be above maximum budget");
+        if (!validEmail(email))
+            return sendError(res, 400, "Please enter a valid email address");
         if (findUser(allProfiles(), a.username))
             return sendError(res, 409, "Username already taken");
+
+        a.emailHash = hashEmail(email);
+        for (auto& other : accounts)
+            if (other.emailHash == a.emailHash)
+                return sendError(res, 409, "That email already has an account");
+
+        auto it = pendingCodes.find(email);
+        if (it == pendingCodes.end() || it->second.expires < time(nullptr))
+            return sendError(res, 400, "Request a verification code first");
+        if (it->second.tries >= 5) {
+            pendingCodes.erase(it);
+            return sendError(res, 429, "Too many wrong codes. Request a new one");
+        }
+        if (it->second.code != code) {
+            it->second.tries++;
+            return sendError(res, 400, "Wrong code");
+        }
+        pendingCodes.erase(it);
 
         p.smoker = sm; p.okSmoker = oks; p.pets = pe; p.okPets = okp;
         a.salt = randomHex(16);
