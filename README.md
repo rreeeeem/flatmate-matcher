@@ -5,9 +5,22 @@ Tinder for flatmates: explainable compatibility matching for **campus students i
 Create a profile, then swipe through flatmates ranked by compatibility. Beyond pairs, Flatder finds the best **groups of 3 or 4** to share a flat and tells you **what to adjust** when a good match was filtered out. Every card shows a score and a plain-language reason for it. Built in C++ (matching engine and web server) with a small HTML/CSS/JS frontend.
 
 ![Flatder swipe screen](docs/image.png)
-**Live demo:** https://YOUR-LINK.onrender.com
+**Live demo:** https://flatder.onrender.com
 
-It runs on a free hosting tier, so the first load can take about a minute, and accounts are cleared whenever the server restarts.
+*It runs on a free hosting tier, so the first load can take about a minute, and accounts are cleared whenever the server restarts.*
+
+### Screenshots
+**1. Sign up with email verification**
+
+![Sign up](docs/signup.png)
+
+**2. Profile details (step 2 of sign-up)**
+
+![Profile details](docs/details.png)
+
+**3. The app: swipe, groups and almost matches**
+
+![Flatder interface](docs/interface.png)
 
 ## How matching works
 1. **Dealbreakers filter first.** A pair is dropped if they are in different areas, have non-overlapping budgets, have a smoking or pet conflict, or differ in cleanliness by more than 3 points.
